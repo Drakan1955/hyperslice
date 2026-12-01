@@ -6,6 +6,8 @@ A Blender add-on that generates abstract sculptures from **Scherk towers**: surf
 
 Parameters update in real time and the result is always an ordinary mesh, ready for rendering or 3D printing.
 
+**Install from Blender Extensions:** [extensions.blender.org/add-ons/hyperslice/](https://extensions.blender.org/add-ons/hyperslice/)
+
 | | |
 |---|---|
 | ![Panel](docs/images/panel.png) | ![Toroidal closure](docs/images/toroidal-closure.png) |
@@ -30,12 +32,15 @@ Parameters update in real time and the result is always an ordinary mesh, ready 
 
 **Blender 4.2 or later.** No external libraries needed.
 
-1. Download the zip from the [Releases](../../releases) page.
-2. In Blender: *Edit ▸ Preferences ▸ Add-ons ▸ Install from Disk…* and choose the zip
-   (use `hyperslice-X.Y.Z-extension.zip` on Blender 4.2+; `hyperslice-X.Y.Z.zip` is the classic add-on package).
-3. Open the sidebar (**N**) ▸ *Hyperslice*, or use *Add ▸ Mesh ▸ Hyperslice*.
+**Recommended:** in Blender open *Edit ▸ Preferences ▸ Get Extensions*, search for *Hyperslice* and press **Install**. Updates arrive automatically.
 
-**Install from Blender Extensions:** in Blender open *Edit > Preferences > Get Extensions*, search for "Hyperslice", or visit https://extensions.blender.org/add-ons/hyperslice/
+**Manual install:**
+
+1. Download the zip from the [Releases](../../releases) page.
+2. In Blender: *Edit ▸ Preferences ▸ Get Extensions*, open the drop-down at the top right, choose *Install from Disk…* and pick the zip
+   (use `hyperslice-X.Y.Z-extension.zip` on Blender 4.2+; `hyperslice-X.Y.Z.zip` is the classic add-on package).
+
+Then open the sidebar (**N**) ▸ *Hyperslice*, or use *Add ▸ Mesh ▸ Hyperslice*.
 
 ## Manual
 
@@ -66,8 +71,6 @@ Contact: hyperslice.addon@gmail.com — or open an [issue](../../issues).
 
 Addon Blender per generare sculture astratte da **torri di Scherk**: superfici con fori a sella, impilabili, torcibili e piegabili fino a chiuderle in anelli. È una riscrittura per Blender della geometria dello **Sculpture Generator 1** di Carlo H. Séquin (UC Berkeley), con diverse aggiunte: traforatura a reticolo, 33 preset con miniature, preset personali, colori per parte, variante casuale, esportazione STL in millimetri e interfaccia in cinque lingue.
 
-**Installazione** (Blender 4.2 o successivo): *Edit ▸ Preferences ▸ Add-ons ▸ Install from Disk…* e scegliere lo zip dalla pagina [Releases](../../releases); poi barra laterale (**N**) ▸ *Hyperslice*.
-
-**Installazione da Blender Extensions:** in Blender aprire *Edit > Preferences > Get Extensions*, cercare "Hyperslice", oppure visitare https://extensions.blender.org/add-ons/hyperslice/
+**Installazione** (Blender 4.2 o successivo): cercare *Hyperslice* in *Edit ▸ Preferences ▸ Get Extensions* e premere *Install* ([Blender Extensions](https://extensions.blender.org/add-ons/hyperslice/)); in alternativa, *Install from Disk…* con lo zip dalla pagina [Releases](../../releases). Poi barra laterale (**N**) ▸ *Hyperslice*.
 
 **Licenza:** GNU GPL versione 3 o successiva, con il permesso di Séquin per la parte derivata dal suo programma. Hyperslice non è sostenuto né approvato da Séquin o dall'Università della California. Il manuale in italiano è in [`docs/`](docs/). Contatti: hyperslice.addon@gmail.com, oppure aprire una [issue](../../issues).
