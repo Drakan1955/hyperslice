@@ -1,4 +1,4 @@
-# Hyperslice - (c) 2026 Costantino Vita ("Drakan"). SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
+# Hyperslice - (c) 2026 Drakan. SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
 # Parameters of the sculptures in the demo files distributed with Sculpture Generator 1
 # by Carlo H. Sequin (UC Berkeley), included with his permission, released under the GPL. Scale added by Hyperslice.
 """Extra presets: Sequin's demo sculptures and other sculptures from his site."""

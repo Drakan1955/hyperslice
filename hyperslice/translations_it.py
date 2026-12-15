@@ -1,4 +1,4 @@
-# Hyperslice - (c) 2026 Costantino Vita ("Drakan"). SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
+# Hyperslice - (c) 2026 Drakan. SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
 # Geometry ported from "Sculpture Generator 1" by Carlo H. Sequin (UC Berkeley),
 # released under the GPL with his permission (e-mails of 2 and 18 November 2026). Not supported or endorsed by him.
 """Traduzione italiana dell'interfaccia (attiva solo se Blender e' in italiano)."""
@@ -148,6 +148,38 @@ _IT = {
     "Many cells: slow and heavy": "Molte celle: lento e pesante",
     "Turn on Perforated last": "Attivare Traforato per ultimo",
     "Faces: {n}": "Facce: {n}",
+    # 1.1.0: deformation along a curve
+    # 1.1.2: stretch along the curve
+    'Length x{k:.3g} to fit the curve': 'Lunghezza x{k:.3g} per la curva',
+    'Strongly stretched: long holes,\ncreases at their tips. Raise\nStoreys, Storey height or Scale.': 'Molto stirata: fori lunghi,\npieghe sulle punte. Aumentare\nPiani, Altezza piano o Scala.',
+    'Strongly compressed: short,\nsteep storeys with creases.\nLower Storeys or Storey height.': 'Molto compressa: piani corti\ne ripidi, con pieghe. Ridurre\nPiani o Altezza piano.',
+    'After editing the curve,\npress Regenerate: the\nsculpture does not follow\nit by itself.': 'Dopo aver modificato la curva\npremi Rigenera: la scultura\nnon la segue da sola.',
+    'File without curve:': 'File senza curva:',
+    'deformation off': 'deformazione spenta',
+    "Curve '{name}' not found:": "Curva '{name}' non trovata:",
+    'Curve has Bevel, Extrude or Fill:': 'La curva ha Bevel, Extrude o Fill:',
+    'set them to 0 / None': 'portarli a 0 / None',
+    "(curve's Data properties)": '(proprietà Data della curva)',
+    'Closed curve (fully used)': 'Curva chiusa (usata tutta)',
+    'Curve too tight:': 'Curva troppo stretta:',
+    'the surfaces cross': 'le superfici si incrociano',
+    'Arc bend off: curve in use': "Arco ignorato: c'è la curva",
+    'Follow a curve': 'Segui una curva',
+    'Bends the sculpture along a curve object (Arc bend is then ignored). After editing the curve, press Regenerate': 'Piega la scultura lungo un oggetto curva (la Curvatura ad arco viene ignorata). Dopo aver modificato la curva, premi Rigenera',
+    'Curve': 'Curva',
+    'Curve object that guides the sculpture (only its first spline is used). Choosing it moves the sculpture onto the curve': 'Oggetto curva che guida la scultura (si usa solo la prima spline). Sceglierlo sposta la scultura sulla curva',
+    'Length': 'Lunghezza',
+    'Fit to curve': 'Adatta alla curva',
+    'The sculpture fills the whole curve (always so for closed curves)': 'La scultura occupa tutta la curva (sempre così per le curve chiuse)',
+    'Keep length': 'Mantieni la lunghezza',
+    'The sculpture keeps its own length from the start of the curve; beyond the end it goes on straight': "La scultura mantiene la sua lunghezza dall'inizio della curva; oltre la fine prosegue dritta",
+    'Align to curve': 'Allinea alla curva',
+    "Moves the sculpture onto the guide curve (copies the curve's location and rotation). Needed after moving or rotating the curve object": "Sposta la scultura sulla curva guida (copia posizione e rotazione della curva). Serve dopo aver spostato o ruotato l'oggetto curva",
+    'Choose a curve object': 'Scegli un oggetto curva',
+    'The curve has no usable points': 'La curva non ha punti utilizzabili',
+    'Curve length {c:.3g}, sculpture {s:.3g}': 'Lungh. curva {c:.3g}, scultura {s:.3g}',
+    'Only the first spline is used': 'Si usa solo la prima spline',
+    'min. radius {r:.3g}, needed {n:.3g}': 'raggio min. {r:.3g}, serve {n:.3g}',
 }
 
 from . import presets_extra as _pe

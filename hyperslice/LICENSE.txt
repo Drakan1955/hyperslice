@@ -1,5 +1,5 @@
 HYPERSLICE - licence / licenza
-Copyright (c) 2026 Costantino Vita ("Drakan")
+Copyright (c) 2026 Drakan
 SPDX-License-Identifier: GPL-3.0-or-later
 
 ENGLISH

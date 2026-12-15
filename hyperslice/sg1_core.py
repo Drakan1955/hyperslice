@@ -1,4 +1,4 @@
-# Hyperslice - (c) 2026 Costantino Vita ("Drakan"). SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
+# Hyperslice - (c) 2026 Drakan. SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
 # Geometry ported from "Sculpture Generator 1" by Carlo H. Sequin (UC Berkeley),
 # released under the GPL with his permission (e-mails of 2 and 18 November 2026). Not supported or endorsed by him.
 """
@@ -24,7 +24,7 @@ DEFAULTS = dict(
     height=1.0, flange=1.0, thickness=0.04, rim_bulge=0.0,
     twist=0.0, warp=0.0, azimuth=0.0, scale=1.0,
     stretch_x=1.0, stretch_y=1.0, stretch_z=1.0, stretch_angle=0.0,
-    detail_long=0, taper=0.0, swell=0.0,
+    detail_long=0, taper=0.0, swell=0.0, closed=False,
 )
 
 
@@ -262,7 +262,9 @@ def generate(p, with_uv=False):
     h = row_heights(branches, dj)
     kmax, wb, tb, wn, tn = rim_profile(trim, thick, d)
 
-    closed_ring = warp in (360.0, 720.0, 1080.0)
+    # anello chiuso: niente tappi alle estremita'. "closed" = scultura dritta che verra' piegata lungo
+    # una curva chiusa (le estremita' si saldano dopo la deformazione)
+    closed_ring = warp in (360.0, 720.0, 1080.0) or bool(p.get("closed", False))
 
     V_list, H_list, Q_list, M_list, UV_list = [], [], [], [], []
     nv = 0
@@ -346,7 +348,10 @@ def generate(p, with_uv=False):
     # ---- 2) con ala variabile le normali sulle cuciture dei piani non sono
     #         piu' simmetriche: le ricalcolo sulla superficie sottile saldata
     if (abs(taper) > 1e-9 or abs(swell) > 1e-9) and not sheet:
-        _merged_normals(patches, Dd, dd)
+        # scultura dritta destinata a una curva chiusa: le due estremita' (z = -hS e z = +hS) diventano
+        # la stessa cucitura dopo la deformazione, quindi le normali vanno calcolate come se fossero saldate
+        period = 2.0 * height * S if (bool(p.get("closed", False)) and not ring) else None
+        _merged_normals(patches, Dd, dd, period)
 
     # ---- 3) facce -----------------------------------------------------------
     for pt in patches:
@@ -468,7 +473,7 @@ def _weld(points, tol):
     return uid.reshape(-1)
 
 
-def _merged_normals(patches, Dd, dd):
+def _merged_normals(patches, Dd, dd, period=None):
     """Sostituisce le normali interne (i=1..Dd) di ogni patch con quelle della
     superficie sottile saldata: coincidono sulle cuciture tra i piani, anche nelle
     chiusure con torsione (dove la superficie non e' orientabile)."""
@@ -476,6 +481,10 @@ def _merged_normals(patches, Dd, dd):
     per = Dd * nrows
     pts = np.concatenate([pt["O"][1:Dd + 1].reshape(-1, 3) for pt in patches])
     ext = float(np.ptp(pts, axis=0).max()) or 1.0
+    if period:                       # estremita' alta portata su quella bassa (solo per la saldatura)
+        pts = pts.copy()
+        top = pts[:, 2] > 0.5 * period - 1e-7 * ext
+        pts[top, 2] -= period
     uid = _weld(pts, 1e-5 * ext)
     nu = uid.max() + 1
 

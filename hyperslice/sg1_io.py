@@ -1,4 +1,4 @@
-# Hyperslice - (c) 2026 Costantino Vita ("Drakan"). SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
+# Hyperslice - (c) 2026 Drakan. SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
 # Geometry ported from "Sculpture Generator 1" by Carlo H. Sequin (UC Berkeley),
 # released under the GPL with his permission (e-mails of 2 and 18 November 2026). Not supported or endorsed by him.
 """
@@ -8,8 +8,9 @@ Formato (testo, righe 'chiave = valore', fine riga CRLF, prima riga
 'SCHERK-COLLINS SCULPTURE'). Le righe su texture, sfondo, mappa d'ambiente,
 vista e rotazione automatica vengono ignorate in lettura; in scrittura si
 mettono valori neutri, cosi' il programma originale puo' rileggere il file.
-Le righe aggiuntive detail_axis, size_scale, taper, vase_swell, stretch_angle e perforated/perf_cells/perf_wire (estensioni di Hyperslice) si scrivono
-in fondo al file: il programma originale le ignora solo li'.
+Le righe aggiuntive detail_axis, size_scale, taper, vase_swell, stretch_angle, perforated/perf_cells/perf_wire
+e spline_on/spline_curve/spline_length (estensioni di Hyperslice) si scrivono in fondo al file: il programma
+originale le ignora solo li'. La curva guida non e' nel file: c'e' solo il nome dell'oggetto curva del .blend.
 Solo Python standard: nessuna dipendenza da Blender.
 """
 
@@ -42,7 +43,14 @@ NUMERIC = {
     "perforated": ("perf_on", int),
     "perf_cells": ("perf_cells", int),
     "perf_wire": ("perf_wire", float),
+    "spline_on": ("curve_on", int),               # 1.1.0: deformazione lungo una curva
 }
+# estensioni testuali (1.1.0) -> chiave in "extra"
+TEXT = {
+    "spline_curve": "curve_name",
+    "spline_length": "curve_mode",
+}
+CURVE_MODES = {"fit": "FIT", "keep": "KEEP"}
 COLORS = {
     "face1_color": "color_a",
     "face2_color": "color_b",
@@ -72,7 +80,8 @@ class NotParamFile(ValueError):
 def parse(path):
     """Ritorna (valori, colori, extra, ignorate).
     valori: nome proprieta' -> numero;  colori: nome proprieta' -> (r,g,b,1) lineare;
-    extra: dict (oggi sempre vuoto; una riga 'scaleAngle' dei file di versioni recenti viene ignorata);  ignorate: numero di righe ignorate."""
+    extra: dict con curve_name / curve_mode (righe spline_curve / spline_length; una riga 'scaleAngle' dei
+    file di versioni recenti viene ignorata);  ignorate: numero di righe ignorate."""
     with open(path, "r", errors="replace") as f:
         lines = f.read().splitlines()
     if not lines or lines[0].strip() != HEADER:
@@ -87,6 +96,14 @@ def parse(path):
             if key in NUMERIC:
                 prop, typ = NUMERIC[key]
                 values[prop] = typ(float(val))
+            elif key in TEXT:
+                if key == "spline_length":
+                    mode = CURVE_MODES.get(val.lower())
+                    if mode is None:
+                        raise ValueError(val)
+                    extra[TEXT[key]] = mode
+                else:
+                    extra[TEXT[key]] = val
             elif key in COLORS:
                 r, g, b = (float(x) for x in val.split()[:3])
                 colors[COLORS[key]] = (srgb_to_linear(r), srgb_to_linear(g),
@@ -166,4 +183,8 @@ def format_file(p, colors):
         rows.append("perforated = 1")
         rows.append(f"perf_cells = {int(p.get('perf_cells', 800))}")
         rows.append(f"perf_wire = {_num(p.get('perf_wire', 0.07), 3)}")
+    if p.get("curve_on") and p.get("curve_name"):
+        rows.append("spline_on = 1")
+        rows.append(f"spline_curve = {p['curve_name']}")
+        rows.append(f"spline_length = {'keep' if p.get('curve_mode') == 'KEEP' else 'fit'}")
     return "\r\n".join(rows) + "\r\n"

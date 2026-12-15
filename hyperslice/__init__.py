@@ -1,10 +1,10 @@
-# Hyperslice - (c) 2026 Costantino Vita ("Drakan"). SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
+# Hyperslice - (c) 2026 Drakan. SPDX-License-Identifier: GPL-3.0-or-later; see LICENSE.txt.
 # Geometry ported from "Sculpture Generator 1" by Carlo H. Sequin (UC Berkeley),
 # released under the GPL with his permission (e-mails of 2 and 18 November 2026). Not supported or endorsed by him.
 bl_info = {
     "name": "Hyperslice",
-    "author": "Drakan & Claude",
-    "version": (1, 0, 1),
+    "author": "Drakan",
+    "version": (1, 1, 3),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > Hyperslice  |  Add > Mesh",
     "description": "Scherk towers, saddle branches, twist and Collins toroidal closure, "
@@ -25,9 +25,13 @@ import random
 import importlib
 from . import sg1_core as core
 from . import sg1_io
+from . import sg1_curve
+from . import curve_guide
 # Blender keeps the sub-modules in memory when an add-on is reinstalled without a restart: reload them
 importlib.reload(core)
 importlib.reload(sg1_io)
+importlib.reload(sg1_curve)
+importlib.reload(curve_guide)
 from . import presets_extra, translations_extra   # (translations_it reads them: reload them first)
 importlib.reload(presets_extra)
 importlib.reload(translations_extra)
@@ -255,6 +259,102 @@ def _on_perf(self, context):
         _update_perf(obj)
 
 
+# --------------------------------------------------------------------------
+# curva guida (1.1.0)
+# --------------------------------------------------------------------------
+RING_WARPS = (360.0, 720.0, 1080.0)
+BIG = 1e30
+
+
+def _curve_active(props):
+    """The user wants the curve and a curve object is chosen."""
+    return props.curve_on and curve_guide.is_curve(props.curve_obj)
+
+
+def _curve_used(props):
+    """The sculpture is really bent along the curve (state of the last regeneration)."""
+    return _curve_active(props) and props.curve_state == curve_guide.OK
+
+
+def _is_closed(props):
+    """Closed ring: Arc bend 360/720/1080, or a closed guide curve."""
+    if _curve_used(props):
+        return curve_guide.first_spline_cyclic(props.curve_obj)
+    return props.warp in RING_WARPS
+
+
+def _straight_span(p):
+    half = float(p["height"]) * int(p["storeys"]) * float(p["scale"]) * float(p["stretch_z"])
+    return -half, half
+
+
+def _build(props, p, with_uv=False, depsgraph=None, store_info=True):
+    """Raw (not yet welded) vertices of the sculpture, bent along the guide curve if it is on.
+    Same return value as core.generate."""
+    guide, state = None, ""
+    if _curve_active(props):
+        dg = depsgraph if depsgraph is not None else bpy.context.evaluated_depsgraph_get()
+        pts, cyclic, state = curve_guide.sample(props.curve_obj, dg)
+        if state == curve_guide.OK:
+            try:
+                guide = sg1_curve.Guide(pts, cyclic)
+            except sg1_curve.GuideError:
+                state = curve_guide.EMPTY
+    elif props.curve_on:
+        state = curve_guide.NO_CURVE
+    if guide is not None:
+        p = dict(p, warp=0.0, closed=guide.cyclic)       # the curve replaces the arc bend
+    out = core.generate(p, with_uv=True) if with_uv else core.generate(p)
+    info = None
+    if guide is not None:
+        V = out[0]
+        z0, z1 = _straight_span(p)
+        need = sg1_curve.section_radius(V)
+        W, s_end = sg1_curve.deform(V, guide, z0, z1, props.curve_mode)
+        out = (W,) + tuple(out[1:])
+        minr = guide.min_radius(0.0, min(s_end, guide.length))
+        fit = guide.cyclic or props.curve_mode == "FIT"
+        stretch = guide.length / (z1 - z0) if (fit and (z1 - z0) > 1e-12) else 1.0
+        info = (guide.length, z1 - z0 if not fit else guide.length, min(minr, BIG), need, stretch)
+    if store_info:
+        props.curve_state = state
+        if info is not None:
+            (props.curve_len, props.curve_sculpt_len, props.curve_min_r, props.curve_need_r,
+             props.curve_stretch) = info
+    return out
+
+
+def _align_to_curve(obj, curve):
+    """Puts the sculpture's origin and rotation on those of the curve object (its own scale is kept)."""
+    from mathutils import Matrix
+    loc, rot, _sc = curve.matrix_world.decompose()
+    obj.matrix_world = Matrix.LocRotScale(loc, rot, obj.matrix_world.to_scale())
+
+
+def _curve_poll(self, obj):
+    return obj.type == "CURVE"
+
+
+def _on_curve(self, context):
+    self.curve_msg = ""
+    _on_change(self, context)
+
+
+def _on_curve_obj(self, context):
+    self.curve_msg = ""
+    obj = self.id_data
+    if isinstance(obj, bpy.types.Object) and curve_guide.is_curve(self.curve_obj):
+        _align_to_curve(obj, self.curve_obj)
+    _on_change(self, context)
+
+
+def _needs_orient_fix(p):
+    """Solid sculpture with Taper or Vase swell (the only cases where the face orientation could be wrong).
+    Everything else is left exactly as in 1.0.1 / 1.1.0."""
+    solid = float(p["thickness"]) >= 1e-4
+    return solid and (abs(float(p.get("taper", 0.0))) > 1e-9 or abs(float(p.get("swell", 0.0))) > 1e-9)
+
+
 def regenerate(obj, force_full=False):
     """Ricostruisce la mesh dell'oggetto dai parametri. Ritorna il dettaglio usato."""
     import bmesh
@@ -269,9 +369,9 @@ def regenerate(obj, force_full=False):
     p["detail"] = used_detail
     want_uv = bool(p.get("uv_map"))
     if want_uv:
-        verts, quads, mats, uvs = core.generate(p, with_uv=True)
+        verts, quads, mats, uvs = _build(props, p, with_uv=True)
     else:
-        verts, quads, mats = core.generate(p)
+        verts, quads, mats = _build(props, p)
         uvs = None
 
     _ensure_materials(obj)      # prima della geometria: altrimenti gli indici si azzerano
@@ -305,6 +405,11 @@ def regenerate(obj, force_full=False):
     ext = float(np.ptp(verts, axis=0).max()) if nv else 1.0
     tol = max(1e-6, min(WELD_REL * ext, 0.05 * max(props.thickness * props.scale, 1e-4)))
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=tol)
+    if _needs_orient_fix(p):
+        # 1.1.1: with Taper / Vase swell the normals on the seams are recomputed (sg1_core._merged_normals);
+        # on twisted closures (e.g. FIG9, FIG10) this could leave some faces turned the wrong way.
+        # Only the direction of those faces changes: vertices, positions and UVs stay as they are.
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
 
@@ -321,7 +426,7 @@ def regenerate(obj, force_full=False):
 def _closure_hint(props):
     """None se le estremita' di un anello chiuso combaciano; altrimenti i due valori
     di torsione piu' vicini che le fanno combaciare."""
-    if props.warp not in (360.0, 720.0, 1080.0):
+    if not _is_closed(props):
         return None
     step = 360.0 / props.branches
     off = (180.0 / props.branches) if props.storeys % 2 else 0.0
@@ -334,7 +439,7 @@ def _closure_hint(props):
 
 
 def _taper_ring_problem(props):
-    return props.warp in (360.0, 720.0, 1080.0) and abs(props.taper) > 1e-6
+    return _is_closed(props) and abs(props.taper) > 1e-6
 
 
 def _on_change(self, context):
@@ -438,6 +543,30 @@ class SG1Props(PropertyGroup):
     color_lid_down: FloatVectorProperty(name="Bottom lid", subtype="COLOR", size=4, min=0.0, max=1.0,
                                         default=(0.65, 0.50, 0.75, 1.0), update=_on_color)
     preset: EnumProperty(name="Preset", items=[(k, v[0], "") for k, v in PRESETS.items()])
+    # 1.1.1: where the current parameters come from when it is not a built-in preset:
+    # "" = the built-in preset above; a name = parameter file or my preset; "*" = new random variant
+    preset_from: StringProperty(default="")
+    # --- deformation along a curve (1.1.0) ---
+    curve_on: BoolProperty(name="Follow a curve", default=False, update=_on_curve,
+                           description="Bends the sculpture along a curve object (Arc bend is then ignored). "
+                                       "After editing the curve, press Regenerate")
+    curve_obj: PointerProperty(name="Curve", type=bpy.types.Object, poll=_curve_poll, update=_on_curve_obj,
+                               description="Curve object that guides the sculpture (only its first spline is used). "
+                                           "Choosing it moves the sculpture onto the curve")
+    curve_mode: EnumProperty(name="Length", default="FIT", update=_on_change,
+                             items=[("FIT", "Fit to curve",
+                                     "The sculpture fills the whole curve (always so for closed curves)"),
+                                    ("KEEP", "Keep length",
+                                     "The sculpture keeps its own length from the start of the curve; "
+                                     "beyond the end it goes on straight")])
+    curve_msg: StringProperty(default="")          # NOFILE / NOTFOUND: why the deformation was turned off
+    curve_msg_name: StringProperty(default="")
+    curve_state: StringProperty(default="")        # state of the guide at the last regeneration
+    curve_len: FloatProperty(default=0.0)
+    curve_sculpt_len: FloatProperty(default=0.0)
+    curve_min_r: FloatProperty(default=0.0)
+    curve_need_r: FloatProperty(default=0.0)
+    curve_stretch: FloatProperty(default=1.0)       # 1.1.2: length factor applied by "Fit to curve"
     last_detail: IntProperty(default=0)
     last_faces: IntProperty(default=0)
 
@@ -448,6 +577,7 @@ class SG1Props(PropertyGroup):
 def _apply_preset(props, key):
     was_live = props.live
     props.live = False
+    props.preset_from = ""
     props.stretch_x = props.stretch_y = props.stretch_z = 1.0
     for cname in MAT_PROPS:                      # colors go back to the defaults unless the preset has its own
         setattr(props, cname, tuple(props.bl_rna.properties[cname].default_array))
@@ -470,6 +600,8 @@ def _new_sculpture(context, preset="TORRE"):
     context.collection.objects.link(obj)
     obj.location = context.scene.cursor.location
     obj.sg1.is_sculpture = True
+    if preset in PRESETS:
+        obj.sg1.preset = preset             # the preset button shows the preset the sculpture was made from
     _apply_preset(obj.sg1, preset)
     regenerate(obj, force_full=True)
     for o in context.selected_objects:
@@ -625,7 +757,7 @@ class SG1_OT_save_my_preset(Operator):
         base = os.path.join(_my_dir(), name)
         try:
             with open(base + ".sg1", "w", newline="") as f:
-                f.write(_param_text(obj.sg1))
+                f.write(_param_text(obj.sg1, with_curve=False))
         except OSError as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -650,7 +782,7 @@ class SG1_OT_pick_mine(Operator):
 
     def execute(self, context):
         path = os.path.join(_my_dir(), self.name + ".sg1")
-        level, msg, _obj = _apply_param_file(context, path)
+        level, msg, _obj = _apply_param_file(context, path, touch_curve=False)
         if level == "ERROR":
             self.report({"ERROR"}, msg)
             return {"CANCELLED"}
@@ -739,8 +871,9 @@ class SG1_OT_open_presets(Operator):
         return {"FINISHED"}
 
 
-def _open_edges(obj):
-    """Open or non-manifold edges of the mesh as it will be exported (modifiers applied)."""
+def _open_edges_eval(obj):
+    """Open or non-manifold edges of the mesh as it will be exported (modifiers applied).
+    (Up to 1.0.1 this function was hidden by a second one with the same name, which ignored the modifiers.)"""
     import bmesh
     ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
     me = ev.to_mesh()
@@ -789,7 +922,7 @@ class SG1_OT_export_stl(Operator):
         path = bpy.path.ensure_ext(self.filepath, ".stl")
         biggest = max(obj.dimensions) if len(obj.data.vertices) else 0.0
         scale = (self.size_mm / biggest) if (self.size_mm > 0.0 and biggest > 0.0) else 1.0
-        bad = _open_edges(obj)
+        bad = _open_edges_eval(obj)
         sel = [o for o in context.view_layer.objects if o.select_get()]
         try:
             for o in sel:
@@ -836,11 +969,11 @@ class SG1_OT_freeze(Operator):
 BAKE_MAX_SHAPES = 500
 
 
-def _frame_verts(p):
-    """Raw vertices of the sculpture for the parameters p (same call path as regenerate)."""
-    if p.get("uv_map"):
-        return core.generate(p, with_uv=True)[0]
-    return core.generate(p)[0]
+def _frame_verts(props):
+    """Raw vertices of the sculpture at the current frame (same call path as regenerate, curve included:
+    an animated guide curve is read again at every frame)."""
+    p = _params(props)
+    return _build(props, p, with_uv=bool(p.get("uv_map")), store_info=False)[0]
 
 
 def _fcurves_of(id_data):
@@ -925,7 +1058,7 @@ class SG1_OT_bake(Operator):
             context.collection.objects.link(new)
             regenerate(new, force_full=True)
             nv = len(new.data.vertices)
-            raw0 = _frame_verts(_params(new.sg1))
+            raw0 = _frame_verts(new.sg1)
             keep = _weld_keep(raw0, new.sg1)
             base = np.empty(nv * 3, dtype=np.float32)
             new.data.vertices.foreach_get("co", base)
@@ -934,7 +1067,7 @@ class SG1_OT_bake(Operator):
             new.shape_key_add(name="Basis", from_mix=False)
             for i, f in enumerate(frames):
                 sc.frame_set(f)
-                verts = _frame_verts(_params(src.sg1))
+                verts = _frame_verts(src.sg1)
                 if len(verts) != len(raw0):
                     raise _TopologyChanged(f)
                 key = new.shape_key_add(name="F%d" % f, from_mix=False)
@@ -996,8 +1129,7 @@ class SG1_OT_check(Operator):
         return o is not None and o.type == "MESH"
 
     def execute(self, context):
-        import bmesh
-        bad = _open_edges(context.active_object)
+        bad = _open_edges_eval(context.active_object)
         if bad:
             self.report({"WARNING"}, _rpt("{n} open edges (mesh is not watertight)", n=bad))
         else:
@@ -1013,13 +1145,18 @@ PARAM_KEYS = ("branches", "storeys", "height", "flange", "thickness", "rim_bulge
               "scale_angle", "reflective", "uv_tiles", "perf_on", "perf_cells", "perf_wire")
 
 
-def _param_text(p):
+def _param_text(p, with_curve=True):
+    """Parameter file text. My presets are saved without the curve (presets never touch the curve)."""
     colors = {n: tuple(getattr(p, n)) for n in MAT_PROPS}
-    return sg1_io.format_file({k: getattr(p, k) for k in PARAM_KEYS}, colors)
+    d = {k: getattr(p, k) for k in PARAM_KEYS}
+    if with_curve and _curve_active(p):
+        d.update(curve_on=True, curve_name=p.curve_obj.name, curve_mode=p.curve_mode)
+    return sg1_io.format_file(d, colors)
 
 
-def _apply_param_file(context, path):
-    """Reads a parameter file into the active sculpture (or a new one). Returns (level, message, obj)."""
+def _apply_param_file(context, path, touch_curve=True):
+    """Reads a parameter file into the active sculpture (or a new one). Returns (level, message, obj).
+    touch_curve=False (my presets): the curve settings are left as they are."""
     try:
         values, colors, extra, ignored = sg1_io.parse(path)
     except sg1_io.NotParamFile:
@@ -1046,6 +1183,24 @@ def _apply_param_file(context, path):
     p.perf_on = False
     p.perf_cells = 800
     p.perf_wire = 0.07
+    file_curve = bool(values.pop("curve_on", 0))
+    if touch_curve:
+        was_on = p.curve_on
+        p.curve_msg = p.curve_msg_name = ""
+        if file_curve:
+            cname = extra.get("curve_name", "")
+            cobj = bpy.data.objects.get(cname)
+            if curve_guide.is_curve(cobj):
+                if p.curve_obj != cobj:
+                    p.curve_obj = cobj                   # (moves the sculpture onto the curve)
+                p.curve_mode = extra.get("curve_mode", "FIT")
+                p.curve_on = True
+            else:
+                p.curve_on = False
+                p.curve_msg, p.curve_msg_name = "NOTFOUND", cname
+        elif was_on:
+            p.curve_on = False
+            p.curve_msg = "NOFILE"
     for name, val in values.items():
         rna = p.bl_rna.properties[name]
         if rna.type == "BOOLEAN":
@@ -1058,6 +1213,7 @@ def _apply_param_file(context, path):
         setattr(p, name, v)
     for name, col in colors.items():
         setattr(p, name, col)
+    p.preset_from = os.path.splitext(os.path.basename(path))[0]
     p.live = was_live
     regenerate(obj, force_full=True)
     msg = _rpt("Read {name}", name=os.path.basename(path))
@@ -1214,6 +1370,7 @@ class SG1_OT_export(Operator):
 
 
 def _open_edges(obj):
+    """Open edges of the generated mesh only (no modifiers): fast, used by Random variant."""
     import bmesh
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -1253,20 +1410,23 @@ class SG1_OT_variant(Operator):
         return max(lo, min(hi, v))
 
     def _propose(self, p, rng):
+        curve = _curve_used(p)          # with a guide curve Arc bend is ignored: leave it as it is
         if self.mode == "NUOVA":
             p.branches = rng.choice([2, 2, 2, 3, 3, 4])
             p.storeys = rng.choice([2, 3, 3, 4, 5, 6])
-            p.warp = rng.choice([0, 0, 180, 360, 360, 360, 720])
+            if not curve:
+                p.warp = rng.choice([0, 0, 180, 360, 360, 360, 720])
             p.height = round(rng.uniform(0.8, 3.5), 2)
             p.flange = round(self._clip(rng.uniform(0.6, 1.1) * p.height, 0.8, 4.0), 2)
             p.thickness = round(rng.uniform(0.04, 0.15), 2)
             p.rim_bulge = round(rng.choice([0.0, 1.0, 1.5, 2.0, rng.uniform(0.3, 2.5)]), 2)
-            if p.warp in (360, 720, 1080):
+            if _is_closed(p):
                 p.twist = _valid_twist(rng, p.branches, p.storeys)
             else:
                 p.twist = float(rng.choice([0, 0, 90, 180, 270, 360, 540]))
             p.azimuth = float(rng.randrange(-180, 181, 5))
-            p.taper = round(rng.uniform(-0.5, 1.0), 2) if (p.warp == 0 and rng.random() < 0.3) else 0.0
+            straight = (not _is_closed(p)) if curve else p.warp == 0
+            p.taper = round(rng.uniform(-0.5, 1.0), 2) if (straight and rng.random() < 0.3) else 0.0
             p.swell = round(rng.uniform(-0.4, 1.2), 2) if rng.random() < 0.3 else 0.0
         else:
             p.height = round(self._clip(p.height * rng.uniform(0.9, 1.1), 0.1, 20.0), 2)
@@ -1274,7 +1434,7 @@ class SG1_OT_variant(Operator):
             p.thickness = round(self._clip(p.thickness * rng.uniform(0.9, 1.1), 0.0, 1.0), 3)
             p.rim_bulge = round(self._clip(p.rim_bulge + rng.uniform(-0.2, 0.2), -1.0, 4.0), 2)
             p.azimuth = float(self._clip(p.azimuth + rng.uniform(-15, 15), -360, 360))
-            if p.warp in (360.0, 720.0, 1080.0):
+            if _is_closed(p):
                 step = 360.0 / p.branches
                 p.twist = float(self._clip(p.twist + rng.choice([-step, 0.0, 0.0, step]), -900, 1100))
             else:
@@ -1304,8 +1464,105 @@ class SG1_OT_variant(Operator):
                 setattr(p, k, v)
             regenerate(obj, force_full=False)
             self.report({"WARNING"}, _rpt("No valid variant found: I left the previous values"))
+        elif self.mode == "NUOVA":
+            p.preset_from = "*"          # completely new parameters: no longer the preset shown before
         p.live = was_live
         return {"FINISHED"}
+
+
+class SG1_OT_align_curve(Operator):
+    bl_idname = "mesh.sg1_align_curve"
+    bl_label = "Align to curve"
+    bl_description = ("Moves the sculpture onto the guide curve (copies the curve's location and rotation). "
+                      "Needed after moving or rotating the curve object")
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        o = context.active_object
+        return o is not None and o.type == "MESH" and o.sg1.is_sculpture and _curve_active(o.sg1)
+
+    def execute(self, context):
+        o = context.active_object
+        _align_to_curve(o, o.sg1.curve_obj)
+        return {"FINISHED"}
+
+
+CURVE_NOTE = "After editing the curve,\npress Regenerate: the\nsculpture does not follow\nit by itself."
+# 1.1.2: "Fit to curve" stretches (or compresses) the whole sculpture along its axis, exactly like Stretch Z.
+# Measured on the presets: beyond about x3 (or below x1/3) the holes become long and pointed (or short and
+# steep) and creases appear at their tips, more marked with Vase swell. It is the shape itself, not an error
+# of the bending: the panel says so and suggests what to change.
+STRETCH_WARN = 3.0
+STRETCH_NOTE = "Strongly stretched: long holes,\ncreases at their tips. Raise\nStoreys, Storey height or Scale."
+COMPRESS_NOTE = "Strongly compressed: short,\nsteep storeys with creases.\nLower Storeys or Storey height."
+
+
+def _note_lines(layout, key, icon):
+    lines = bpy.app.translations.pgettext_iface(key).split("\n")
+    for i, line in enumerate(lines):
+        layout.label(text=line, translate=False, icon=icon if i == 0 else "BLANK1")
+
+
+def _draw_curve_box(lay, p):
+    box = lay.box()
+    box.prop(p, "curve_on", icon="CURVE_BEZCURVE")
+    if p.curve_msg in ("NOFILE", "NOTFOUND"):
+        col = box.column(align=True)
+        if p.curve_msg == "NOFILE":
+            col.label(text="File without curve:", icon="INFO")
+        else:
+            col.label(text=_fmt("Curve '{name}' not found:", name=p.curve_msg_name), icon="ERROR")
+        col.label(text="deformation off", icon="BLANK1")
+    if not p.curve_on:
+        return
+    box.prop(p, "curve_obj")
+    if not curve_guide.is_curve(p.curve_obj):
+        box.label(text="Choose a curve object", icon="INFO")
+        return
+    closed = curve_guide.first_spline_cyclic(p.curve_obj)
+    row = box.row()
+    row.enabled = not closed
+    row.prop(p, "curve_mode")
+    st = p.curve_state
+    if st == curve_guide.SURFACE:
+        b = box.box()
+        b.alert = True
+        b.label(text="Curve has Bevel, Extrude or Fill:", icon="ERROR")
+        b.label(text="set them to 0 / None", icon="BLANK1")
+        b.label(text="(curve's Data properties)", icon="BLANK1")
+    elif st == curve_guide.EMPTY:
+        b = box.box()
+        b.alert = True
+        b.label(text="The curve has no usable points", icon="ERROR")
+    elif st == curve_guide.OK:
+        if closed:
+            box.label(text="Closed curve (fully used)", icon="INFO")
+        box.label(text=_fmt("Curve length {c:.3g}, sculpture {s:.3g}", c=p.curve_len, s=p.curve_sculpt_len))
+        k = p.curve_stretch
+        if abs(k - 1.0) > 0.005:
+            box.label(text=_fmt("Length x{k:.3g} to fit the curve", k=k))
+        if k > STRETCH_WARN or k < 1.0 / STRETCH_WARN:
+            b = box.box()
+            b.alert = True
+            _note_lines(b.column(align=True), STRETCH_NOTE if k > 1.0 else COMPRESS_NOTE, "ERROR")
+        if curve_guide.spline_count(p.curve_obj) > 1:
+            box.label(text="Only the first spline is used", icon="INFO")
+        if p.curve_min_r < p.curve_need_r:
+            b = box.box()
+            b.alert = True
+            b.label(text="Curve too tight:", icon="ERROR")
+            b.label(text="the surfaces cross", icon="BLANK1")
+            b.label(text=_fmt("min. radius {r:.3g}, needed {n:.3g}", r=p.curve_min_r, n=p.curve_need_r), icon="BLANK1")
+    col = box.column()
+    col.scale_y = 1.6
+    col.operator("mesh.sg1_regen", icon="FILE_REFRESH")
+    col = box.column(align=True)
+    col.scale_y = 0.8
+    note = bpy.app.translations.pgettext_iface(CURVE_NOTE)
+    for line in note.split("\n"):              # one translatable text, shown on several short lines
+        col.label(text=line, translate=False)
+    box.operator("mesh.sg1_align_curve", icon="CON_FOLLOWPATH")
 
 
 class SG1_PT_panel(Panel):
@@ -1335,8 +1592,17 @@ class SG1_PT_panel(Panel):
                 lay.operator("mesh.sg1_export_stl", icon="EXPORT")
             return
         p = o.sg1
-        cur = p.preset if p.preset in PRESETS else "TORRE"
-        lay.operator("mesh.sg1_open_presets", text=_preset_name(cur), icon_value=_icon(cur))
+        if p.preset_from == "*":
+            lay.operator("mesh.sg1_open_presets", text="Preset", icon="PRESET")
+        elif p.preset_from:
+            ic = _my_icon(p.preset_from)          # my preset: its own picture; a parameter file: generic icon
+            if ic:
+                lay.operator("mesh.sg1_open_presets", text=p.preset_from, icon_value=ic, translate=False)
+            else:
+                lay.operator("mesh.sg1_open_presets", text=p.preset_from, icon="PRESET", translate=False)
+        else:
+            cur = p.preset if p.preset in PRESETS else "TORRE"
+            lay.operator("mesh.sg1_open_presets", text=_preset_name(cur), icon_value=_icon(cur))
         lay.operator("mesh.sg1_save_my_preset", icon="ADD")
         col = lay.column(align=True)
         col.prop(p, "branches")
@@ -1349,9 +1615,13 @@ class SG1_PT_panel(Panel):
         col.prop(p, "rim_bulge")
         col = lay.column(align=True)
         col.prop(p, "twist")
-        col.prop(p, "warp")
+        row = col.row(align=True)
+        row.enabled = not _curve_used(p)
+        row.prop(p, "warp")
         col.prop(p, "azimuth")
         col.prop(p, "scale")
+        if _curve_used(p):
+            lay.label(text="Arc bend off: curve in use", icon="INFO")
         hint = _closure_hint(p)
         if hint:
             b = lay.box()
@@ -1372,6 +1642,7 @@ class SG1_PT_panel(Panel):
         col.prop(p, "stretch_y")
         col.prop(p, "stretch_z")
         col.prop(p, "scale_angle")
+        _draw_curve_box(lay, p)
         box = lay.box()
         box.label(text="Colors")
         for pname in MAT_PROPS:
@@ -1423,7 +1694,7 @@ def _menu_add(self, context):
 
 classes = (SG1Props, SG1_OT_add, SG1_OT_regen, SG1_OT_preset, SG1_OT_pick_preset,
            SG1_OT_save_my_preset, SG1_OT_pick_mine, SG1_OT_delete_my_preset, SG1_OT_open_presets, SG1_PT_presets, SG1_OT_export_stl, SG1_OT_freeze, SG1_OT_bake,
-           SG1_OT_check, SG1_OT_import, SG1_OT_export, SG1_OT_variant, SG1_PT_panel)
+           SG1_OT_check, SG1_OT_import, SG1_OT_export, SG1_OT_variant, SG1_OT_align_curve, SG1_PT_panel)
 
 
 def register():
