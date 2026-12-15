@@ -17,6 +17,7 @@ Parameters update in real time and the result is always an ordinary mesh, ready 
 - Towers with 1 to 10 saddle branches, any number of storeys; thickness with shaped rims; end caps.
 - Total twist, arc bend up to closed and double rings (Collins' toroidal closure), with a warning and the twist values that make the ends match.
 - Beyond the original: detail along the axis, taper, vase swell, stretch angle, overall scale.
+- **Follow a curve**: bends the sculpture along any curve object of the scene (open or closed), fitting its length or keeping its own.
 - **Perforated**: turns the surface into an irregular Voronoi-like lattice, with non-destructive modifiers.
 - 33 presets with thumbnails, including Séquin's 20 demo sculptures; save your own presets.
 - Five materials per sculpture (side A, side B, rim, top lid, bottom lid) with colour pickers; optional mirror-like surface; UV map.
@@ -62,15 +63,15 @@ The geometry is a Python/numpy port of the geometry code of *Sculpture Generator
 
 **Hyperslice is not supported or endorsed by Carlo Séquin or by the University of California, Berkeley.**
 
-Author: Costantino Vita ("Drakan"), with Claude (Anthropic).
-Contact: hyperslice.addon@gmail.com — or open an [issue](../../issues).
+Author: Drakan.
+Contact: drakan.addons@gmail.com — or open an [issue](../../issues).
 
 ---
 
 ## Italiano
 
-Addon Blender per generare sculture astratte da **torri di Scherk**: superfici con fori a sella, impilabili, torcibili e piegabili fino a chiuderle in anelli. È una riscrittura per Blender della geometria dello **Sculpture Generator 1** di Carlo H. Séquin (UC Berkeley), con diverse aggiunte: traforatura a reticolo, 33 preset con miniature, preset personali, colori per parte, variante casuale, esportazione STL in millimetri e interfaccia in cinque lingue.
+Addon Blender per generare sculture astratte da **torri di Scherk**: superfici con fori a sella, impilabili, torcibili e piegabili fino a chiuderle in anelli. È una riscrittura per Blender della geometria dello **Sculpture Generator 1** di Carlo H. Séquin (UC Berkeley), con diverse aggiunte: traforatura a reticolo, deformazione lungo una curva, 33 preset con miniature, preset personali, colori per parte, variante casuale, esportazione STL in millimetri e interfaccia in cinque lingue.
 
 **Installazione** (Blender 4.2 o successivo): cercare *Hyperslice* in *Edit ▸ Preferences ▸ Get Extensions* e premere *Install* ([Blender Extensions](https://extensions.blender.org/add-ons/hyperslice/)); in alternativa, *Install from Disk…* con lo zip dalla pagina [Releases](../../releases). Poi barra laterale (**N**) ▸ *Hyperslice*.
 
-**Licenza:** GNU GPL versione 3 o successiva, con il permesso di Séquin per la parte derivata dal suo programma. Hyperslice non è sostenuto né approvato da Séquin o dall'Università della California. Il manuale in italiano è in [`docs/`](docs/). Contatti: hyperslice.addon@gmail.com, oppure aprire una [issue](../../issues).
+**Licenza:** GNU GPL versione 3 o successiva, con il permesso di Séquin per la parte derivata dal suo programma. Hyperslice non è sostenuto né approvato da Séquin o dall'Università della California. Il manuale in italiano è in [`docs/`](docs/). Contatti: drakan.addons@gmail.com, oppure aprire una [issue](../../issues).

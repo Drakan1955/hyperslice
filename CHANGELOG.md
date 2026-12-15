@@ -1,14 +1,17 @@
 # Changelog
 
-## 1.0.1 — 2026-11-21
-Changes requested in the extensions.blender.org review.
-- The per-frame handler has been removed: the add-on no longer registers any frame-change or render handler.
-- The "Animation" checkbox is replaced by a **Bake animation** button: it calculates the shape at every frame of a
-  range (Start, End, Step) from the animated parameters and stores it as shape keys on a new plain mesh named
-  "<name>_baked". The original sculpture is left untouched and is hidden in the viewport (still in the Outliner). Integer parameters (branches, storeys, detail) cannot be baked: the operation stops
-  with a message that names the frame.
-- Manifest: the only tag is now "Add Mesh".
-- Manuals and panel pictures updated.
+## 1.1.3 — 2026-12-11
+Includes everything from 1.0.1 to 1.1.2 (those versions were not published separately).
+- New: **Follow a curve** — the sculpture bends along any curve object (Arc bend is then ignored). Rotation-minimizing frame along the curve (no unwanted twist), curve evaluated with its modifiers, closed curves close the sculpture into a ring.
+- *Length*: **Fit to curve** (stretches or compresses the whole sculpture along its axis, like Stretch Z, with a warning when the factor is beyond x3 or below x1/3) or **Keep length** (own length from the start, straight beyond the end).
+- *Align to curve* button; *Regenerate* after editing the curve; panel messages for curves with Bevel/Extrude/Fill, curves without usable points, only the first spline used, and curves too tight for the thickness.
+- Parameter files remember the curve by name (and warn when it is not found).
+- Normals on the seams recomputed with Taper / Vase swell; twisted closures no longer leave faces turned the wrong way.
+- Fix: the open-edges check now looks at the mesh as exported (modifiers applied).
+- Manuals (English, Italian) updated; author shown as "Drakan"; `support` link added to the manifest.
+
+## 1.0.1
+- Bake animation (keyframes or drivers to shape keys); Blender Extensions listing.
 
 ## 1.0.0 — 2026-11-19
 First public release.
